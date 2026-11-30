@@ -447,6 +447,12 @@ function pickinessCard(vs){
    <div style="margin:10px 0">${groupLine(shown.map(r=>r.s))}</div>
    ${shown.map(r=>`<div class="row"><div style="width:90px">${esc(r.p.name)}</div>${sparkHtml(r.s)}<div class="mut" style="flex:1">${trendText(r.s)}</div></div>`).join('')}</div>`;
 }
+/* artists with more than 3 songs in the playlist where under 20% of the (non-skip) votes were upvotes */
+function unlovedArtists(arr){
+  const au=new Map();
+  for(const a of arr){for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=au.get(k);if(!o){o={name:nm,count:0,pos:0,cast:0};au.set(k,o)}o.count++;o.pos+=a.pos;o.cast+=a.cast}}
+  return [...au.values()].filter(o=>o.count>3&&o.cast>0&&o.pos/o.cast<0.2).map(o=>({s:[null,o.name,''],...o,rate:o.pos/o.cast})).sort((x,y)=>x.rate-y.rate||y.count-x.count);
+}
 function renderStats(){
   const vs=voters();
   if(!vs.length){$('#app').innerHTML='<div class="card">No stats yet. They only include people who have voted on at least 90% of the songs, and nobody has got there yet.</div>'+votersTable();return}
@@ -460,6 +466,7 @@ function renderStats(){
   const ps=personStats(vs),pairs=agreement(vs);
   const ar=new Map();
   for(const a of arr){if(!a.n)continue;for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=ar.get(k);if(!o){o={name:nm,songs:0,score:0};ar.set(k,o)}o.songs++;o.score+=a.score}}
+  const unloved=unlovedArtists(arr);
   const artists=[...ar.values()].filter(o=>o.songs>=2).map(o=>({...o,avg:o.score/o.songs}));
   const topA=[...artists].sort((a,b)=>b.avg-a.avg).slice(0,8),botA=[...artists].sort((a,b)=>a.avg-b.avg).slice(0,5);
   const src={1:[],2:[],3:[],4:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
@@ -487,6 +494,7 @@ function renderStats(){
   <div class="card"><h3>Artists (best guess from titles)</h3><div class="mut">Average score per song. Features and group songs count for every artist on them, same-person aliases are merged, and artists need 2+ songs.</div>
    <div style="margin-top:8px"><b>Most loved</b></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
    <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')}</div>
+  <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where under 20% of the votes were upvotes (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>
    <div class="tile"><span class="mut">Playlist 2 only</span><b>${avg(src[2])}</b><span class="mut">avg score</span></div>

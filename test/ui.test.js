@@ -200,6 +200,21 @@ async function login(w, name, pw) {
     ok('artist aliases, groups and features resolve correctly');
   }
 
+  // artists with 4+ songs and under 20% upvotes are flagged
+  {
+    const w = d.defaultView, ids = SONGS.filter((s) => Array.from(w.artistsOf(s)).includes('Oliver Francis')).map((s) => s[0]);
+    const bones = SONGS.filter((s) => Array.from(w.artistsOf(s)).includes('Bones')).map((s) => s[0]);
+    assert.ok(ids.length > 3 && bones.length > 3);
+    const mk = (name) => ({ name, v: {} });
+    const A = mk('A'), B = mk('B'), C = mk('C'), D = mk('D'), E = mk('E');
+    for (const id of ids) { A.v[id] = -1; B.v[id] = -1; C.v[id] = -1; D.v[id] = -1; E.v[id] = 1; } // 1 of 5 up = 20%, not under
+    bones.forEach((id, i) => { for (const p of [A, B, C, D, E]) p.v[id] = -1; if (i === 0) A.v[id] = 1; }); // 1 of 5*n up, well under 20%
+    const list = Array.from(w.unlovedArtists(Array.from(w.aggregate([A, B, C, D, E]).values())));
+    const names = list.map((x) => x.name);
+    assert.ok(names.includes('Bones') && !names.includes('Oliver Francis')); ok('unloved-artist stat flags Bones but not an artist sitting at exactly 20%');
+    assert.ok(list.every((x) => x.count > 3 && x.pos / x.cast < 0.2)); ok('unloved-artist stat only lists artists with 4+ songs under 20% upvotes');
+  }
+
   // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)
   {
     const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
