@@ -17,6 +17,7 @@ function makeBrowser() {
   let cookie = '';
   const fetchImpl = async (url, opts = {}) => {
     if (url === '/songs.json') return { ok: true, status: 200, json: async () => SONGS };
+    if (url === '/artists.json') return { ok: true, status: 200, json: async () => require('../public/artists.json') };
     const handler = H[url.split('?')[0]];
     return new Promise(async (resolve) => {
       const headers = {};
@@ -183,6 +184,20 @@ async function login(w, name, pw) {
     assert.strictEqual((hated.body.match(/class="song"/g) || []).length, 10); ok('all 10 songs only you hated are listed');
     const group = w.groupAwards(vs, w.personStats(vs), w.agreement(vs)).find((c) => c.title === 'Everyone said yes');
     assert.strictEqual((group.body.match(/class="song"/g) || []).length, 10); ok('every song everyone said yes to is listed');
+  }
+
+  // artist grouping: aliases merge, groups expand to members, features count for everyone on the song
+  {
+    const w = d.defaultView, by = (id) => Array.from(w.artistsOf(SONGS.find((s) => s[0] === id)));
+    assert.deepStrictEqual(by('SnCVdIFOkdQ'), ['$UICIDEBOY$']); // $crim is the duo
+    assert.deepStrictEqual(by('7HQ_-eWXyPI'), ['$UICIDEBOY$']); // Oddy Nuff Da $now Leopard
+    assert.deepStrictEqual(by('_5_4LbjVsaY'), ['Bobby Raps']); // "Purgatory" is the song name
+    assert.deepStrictEqual(by('bBUvsnlW-aI'), ['Lil Ugly Mane', 'Antwon', 'Wiki']); // Secret Circle group
+    assert.deepStrictEqual(by('uSwVdN97SB0'), ['Bobby Raps', 'Corbin']); // feat. Corbin
+    assert.deepStrictEqual(by('kCw_uXuil8k'), ['Allan Kingdom', 'Corbin']); // Corbin f.k.a. Spooky Black
+    assert.deepStrictEqual(by('FvKBsfbF3fE'), ['Pouya', 'Allan Kingdom', 'Bobby Raps']);
+    assert.deepStrictEqual(by('cAgNDydd4CQ'), ['Pouya', 'ZillaKami', 'SosMula']); // (With City Morgue)
+    ok('artist aliases, groups and features resolve correctly');
   }
 
   // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)

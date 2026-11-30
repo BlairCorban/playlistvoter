@@ -89,7 +89,7 @@ let SONGS=[],BYID=new Map(),ART={};
 let me=null,names=[],closed=false,SUPER_LIMIT=15;
 let mine={},allVotes=null;                 /* real data from the server */
 let testMode=false,testMine={},fakes=[];   /* test mode: local only, never sent anywhere */
-let mq='',autoplay=false,tab='vote',playing=false,undoStack=[],loginErr='',busy=false,reviewing=false,reviewDone=new Set(),reviewUndo=[];
+let RULES={alias:{},groups:{},songs:{}},ARTS={},mq='',autoplay=false,tab='vote',playing=false,undoStack=[],loginErr='',busy=false,reviewing=false,reviewDone=new Set(),reviewUndo=[];
 let thr=4,metric='score',filt='all',wrapFor=null;
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -133,6 +133,32 @@ function artistOf(s){
   a=a.split(/\s+(?:x|X|&|ft\.?|feat\.?|f\/)\s+|,\s*|\s*\+\s*/)[0].replace(/^\d+\.\s*/,'').trim();
   return a||ch;
 }
+/* Every credited artist on a song: main artist, featured guests, collaborators. Aliases merge the same person under one
+   name, groups expand into their members, and per-song overrides (artists.json) fix titles the parser gets wrong. */
+function artistsOf(s){
+  const [id,title,ch]=s;
+  if(RULES.songs&&RULES.songs[id])return RULES.songs[id].slice();
+  let head;
+  if(/ - Topic$/.test(ch))head=ch.replace(/ - Topic$/,'');
+  else if(title.includes(' - '))head=title.split(' - ')[0];
+  else if(title.includes(' ~ '))head=title.split(' ~ ')[0];
+  else head=ch;
+  head=head.replace(/\([^)]*\)/g,' ').replace(/\[[^\]]*\]/g,' ').replace(/^\d+\.\s*/,'');
+  const feats=[];let m;
+  const re=/(?:\(|\[|\s)(?:feat\.?|ft\.?|featuring)\s+([^()\[\]]+?)(?=\)|\]|\s+prod\b|\s+\(|\s+\[|$)/ig;
+  while((m=re.exec(title)))feats.push(m[1]);
+  const re2=/\(with\s+([^)]+)\)/ig;while((m=re2.exec(title)))feats.push(m[1]);
+  const parts=[head,...feats].join(',').split(/\s+(?:x|&|ft\.?|feat\.?|featuring|f\/)\s+|\s*,\s*|\s*\+\s*/i).map(x=>x.replace(/\s+f\.?k\.?a\.?\s+.*$/i,'').trim()).filter(Boolean);
+  const out=[],seen=new Set();
+  const push=n=>{const k=n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(n)}};
+  for(const p of parts){
+    const k=p.toLowerCase();
+    if(RULES.groups[k])RULES.groups[k].forEach(n=>push(RULES.alias[n.toLowerCase()]||n));
+    else push(RULES.alias[k]||p);
+  }
+  return out.length?out:[ch];
+}
+function buildArtists(){ARTS={};ART={};for(const s of SONGS){const a=artistsOf(s);ARTS[s[0]]=a;ART[s[0]]=a[0]}}
 const cur=()=>testMode?testMine:mine;
 const usedSupers=()=>Object.values(cur()).filter(c=>c===2).length;
 const doneCount=()=>Object.keys(cur()).length;
@@ -433,8 +459,8 @@ function renderStats(){
   const hated=arr.filter(a=>a.cast>=minCast&&a.pos===0).sort((a,b)=>b.down-a.down).slice(0,6);
   const ps=personStats(vs),pairs=agreement(vs);
   const ar=new Map();
-  for(const a of arr){if(!a.n)continue;const nm=ART[a.s[0]],k=nm.toLowerCase();let o=ar.get(k);if(!o){o={name:nm,songs:0,score:0};ar.set(k,o)}o.songs++;o.score+=a.score}
-  const artists=[...ar.values()].filter(o=>o.songs>=3).map(o=>({...o,avg:o.score/o.songs}));
+  for(const a of arr){if(!a.n)continue;for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=ar.get(k);if(!o){o={name:nm,songs:0,score:0};ar.set(k,o)}o.songs++;o.score+=a.score}}
+  const artists=[...ar.values()].filter(o=>o.songs>=2).map(o=>({...o,avg:o.score/o.songs}));
   const topA=[...artists].sort((a,b)=>b.avg-a.avg).slice(0,8),botA=[...artists].sort((a,b)=>a.avg-b.avg).slice(0,5);
   const src={1:[],2:[],3:[],4:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
   const avg=x=>x.length?(x.reduce((t,y)=>t+y,0)/x.length).toFixed(2):'–';
@@ -458,7 +484,7 @@ function renderStats(){
   ${pairs.length?`<div class="card"><h3>Taste twins and opposites</h3><div class="mut">How often two people vote the same way, on songs they both voted on (up and super count as the same).</div>
    <div style="margin-top:8px"><b>Most alike</b></div>${pairs.slice(0,3).map(x=>`<div class="row"><div class="t">${esc(x.a.name)} + ${esc(x.b.name)}</div><b>${Math.round(x.pct*100)}%</b><span class="mut">${x.n} songs</span></div>`).join('')}
    <div style="margin-top:8px"><b>Least alike</b></div>${pairs.slice(-3).reverse().map(x=>`<div class="row"><div class="t">${esc(x.a.name)} + ${esc(x.b.name)}</div><b>${Math.round(x.pct*100)}%</b><span class="mut">${x.n} songs</span></div>`).join('')}</div>`:''}
-  <div class="card"><h3>Artists (best guess from titles)</h3><div class="mut">Average score per song, artists with 3+ songs.</div>
+  <div class="card"><h3>Artists (best guess from titles)</h3><div class="mut">Average score per song. Features and group songs count for every artist on them, same-person aliases are merged, and artists need 2+ songs.</div>
    <div style="margin-top:8px"><b>Most loved</b></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
    <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')}</div>
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
@@ -474,11 +500,14 @@ function renderStats(){
 function artistTable(vs,p){
   const t=new Map();
   for(const s of SONGS){
-    const id=s[0],a=ART[id],k=a.toLowerCase();
-    let o=t.get(k);if(!o){o={name:a,me:{sum:0,n:0,pos:0,neg:0},ot:{sum:0,n:0,pos:0,neg:0}};t.set(k,o)}
-    const x=p.v[id];
-    if(x!==undefined&&x!==0){o.me.sum+=pts(x);o.me.n++;if(x>0)o.me.pos++;else o.me.neg++}
-    for(const q of vs){if(q===p)continue;const y=q.v[id];if(y!==undefined&&y!==0){o.ot.sum+=pts(y);o.ot.n++;if(y>0)o.ot.pos++;else o.ot.neg++}}
+    const id=s[0];
+    for(const a of ARTS[id]){
+      const k=a.toLowerCase();
+      let o=t.get(k);if(!o){o={name:a,me:{sum:0,n:0,pos:0,neg:0},ot:{sum:0,n:0,pos:0,neg:0}};t.set(k,o)}
+      const x=p.v[id];
+      if(x!==undefined&&x!==0){o.me.sum+=pts(x);o.me.n++;if(x>0)o.me.pos++;else o.me.neg++}
+      for(const q of vs){if(q===p)continue;const y=q.v[id];if(y!==undefined&&y!==0){o.ot.sum+=pts(y);o.ot.n++;if(y>0)o.ot.pos++;else o.ot.neg++}}
+    }
   }
   return [...t.values()];
 }
@@ -697,7 +726,8 @@ document.addEventListener('keydown',e=>{
   try{
     SONGS=await (await fetch('/songs.json')).json();
     BYID=new Map(SONGS.map(s=>[s[0],s]));
-    for(const s of SONGS)ART[s[0]]=artistOf(s);
+    try{RULES=Object.assign({alias:{},groups:{},songs:{}},await (await fetch('/artists.json')).json())}catch(e){}
+    buildArtists();
     const [sess,nm]=await Promise.all([api('/api/session'),api('/api/names')]);
     names=nm.names;closed=sess.closed;SUPER_LIMIT=sess.superLimit||SUPER_LIMIT;
     if(sess.user){me=sess.user;await loadVotes();startSession()}
