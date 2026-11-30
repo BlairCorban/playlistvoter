@@ -185,6 +185,21 @@ async function login(w, name, pw) {
     assert.strictEqual((group.body.match(/class="song"/g) || []).length, 10); ok('every song everyone said yes to is listed');
   }
 
+  // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)
+  {
+    const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+    const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    const legacy = (key) => { const r = rng(hash(key)), a = SONGS.filter((s) => !s[4]).map((s) => s[0]); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const nOld = SONGS.filter((s) => !s[4]).length;
+    for (const nm of ['blair', 'campbell', 'manu']) {
+      const o = Array.from(d.defaultView.orderFor(nm));
+      assert.deepStrictEqual(o.slice(0, nOld), legacy(nm));
+      assert.strictEqual(o.length, SONGS.length);
+      assert.deepStrictEqual(new Set(o.slice(nOld)), new Set(SONGS.filter((s) => s[4]).map((s) => s[0])));
+    }
+    ok('original songs keep their exact order; new batch is queued after them');
+  }
+
   d.querySelector('#outbtn').click(); await sleep(100);
   assert.ok(d.querySelector('#app').textContent.includes('Sign in')); ok('sign out');
   console.log('UI tests passed:', n); process.exit(0);

@@ -111,7 +111,18 @@ const post=(p,b)=>api(p,{method:'POST',body:JSON.stringify(b)});
 /* ---------- helpers ---------- */
 function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return h>>>0}
 function rng(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
-function orderFor(key){const r=rng(hash(key)),a=SONGS.map(s=>s[0]);for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+/* Songs come in batches (5th field, 0 if missing). Each batch is shuffled on its own, per person, and the batches are
+   queued in order. Adding a new batch never changes the order of the earlier ones. Batch 0 uses the original seed. */
+function orderFor(key){
+  const by=new Map();for(const s of SONGS){const b=s[4]||0;if(!by.has(b))by.set(b,[]);by.get(b).push(s[0])}
+  const out=[];
+  for(const b of [...by.keys()].sort((x,y)=>x-y)){
+    const r=rng(hash(b===0?key:key+':b'+b)),a=by.get(b);
+    for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}
+    out.push(...a);
+  }
+  return out;
+}
 let order=[];
 function artistOf(s){
   const [id,title,ch]=s;let a;
@@ -235,7 +246,7 @@ function renderLocked(){
   $('#app').innerHTML=`<div class="card"><h2>🔒 Locked for now</h2><p>Everyone's results unlock when voting closes, so nobody's votes get swayed by what the others did. Keep voting! You can try the stats screens early by switching on <b>Test mode</b> at the top.</p></div>`;
 }
 function songHead(s){
-  const b=s[3]===3?'<span class="badge both">in both playlists</span>':s[3]===1?'<span class="badge">playlist 1</span>':'<span class="badge">playlist 2</span>';
+  const b=s[3]===3?'<span class="badge both">in both playlists</span>':s[3]===1?'<span class="badge">playlist 1</span>':s[3]===4?'<span class="badge">new batch</span>':'<span class="badge">playlist 2</span>';
   return `${b}<h2>${esc(s[1])}</h2><div class="mut">${esc(s[2])}</div>`;
 }
 function playerHtml(id){
@@ -425,7 +436,7 @@ function renderStats(){
   for(const a of arr){if(!a.n)continue;const nm=ART[a.s[0]],k=nm.toLowerCase();let o=ar.get(k);if(!o){o={name:nm,songs:0,score:0};ar.set(k,o)}o.songs++;o.score+=a.score}
   const artists=[...ar.values()].filter(o=>o.songs>=3).map(o=>({...o,avg:o.score/o.songs}));
   const topA=[...artists].sort((a,b)=>b.avg-a.avg).slice(0,8),botA=[...artists].sort((a,b)=>a.avg-b.avg).slice(0,5);
-  const src={1:[],2:[],3:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
+  const src={1:[],2:[],3:[],4:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
   const avg=x=>x.length?(x.reduce((t,y)=>t+y,0)/x.length).toFixed(2):'–';
   const sc=arr.filter(a=>a.n>0).map(a=>a.score),lo=Math.min(...sc,-1),hi=Math.max(...sc,1);
   const hist=[];for(let v=lo;v<=hi;v++)hist.push([v,sc.filter(x=>x===v).length]);
@@ -453,6 +464,7 @@ function renderStats(){
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>
    <div class="tile"><span class="mut">Playlist 2 only</span><b>${avg(src[2])}</b><span class="mut">avg score</span></div>
+   ${src[4].length?`<div class="tile"><span class="mut">New batch</span><b>${avg(src[4])}</b><span class="mut">avg score</span></div>`:''}
    <div class="tile"><span class="mut">In both</span><b>${avg(src[3])}</b><span class="mut">avg score (${both.length} songs)</span></div></div>
    <div style="margin-top:10px"><b>The songs that made both lists</b></div>${songRows(both,a=>pill(a)+` <b>${a.score}</b>`)}</div>
   <div class="card"><h3>How scores are spread</h3><div class="hist" style="margin-bottom:22px">${hist.map(([v,n])=>`<div style="height:${n/hmax*100}%" title="${n} songs scored ${v}"><span>${v}</span></div>`).join('')}</div><div class="mut">Number of songs at each score. Hover a bar for the count.</div></div>`;
