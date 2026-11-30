@@ -135,9 +135,18 @@ function artistOf(s){
 }
 /* Every credited artist on a song: main artist, featured guests, collaborators. Aliases merge the same person under one
    name, groups expand into their members, and per-song overrides (artists.json) fix titles the parser gets wrong. */
-function artistsOf(s){
+let GEXP={};
+function expandNames(names,raw){
+  const out=[],seen=new Set();
+  const push=n=>{const k=n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(n)}};
+  for(const n of names){const k=n.toLowerCase();
+    if(!raw&&RULES.groups[k]&&GEXP[k])RULES.groups[k].forEach(x=>push(RULES.alias[x.toLowerCase()]||x));
+    else push(RULES.alias[k]||n)}
+  return out;
+}
+function artistsOf(s,raw){
   const [id,title,ch]=s;
-  if(RULES.songs&&RULES.songs[id])return RULES.songs[id].slice();
+  if(RULES.songs&&RULES.songs[id])return expandNames(RULES.songs[id],raw);
   let head;
   if(/ - Topic$/.test(ch))head=ch.replace(/ - Topic$/,'');
   else if(title.includes(' - '))head=title.split(' - ')[0];
@@ -149,16 +158,17 @@ function artistsOf(s){
   while((m=re.exec(title)))feats.push(m[1]);
   const re2=/\(with\s+([^)]+)\)/ig;while((m=re2.exec(title)))feats.push(m[1]);
   const parts=[head,...feats].join(',').split(/\s+(?:x|&|ft\.?|feat\.?|featuring|f\/)\s+|\s*,\s*|\s*\+\s*/i).map(x=>x.replace(/\s+f\.?k\.?a\.?\s+.*$/i,'').trim()).filter(Boolean);
-  const out=[],seen=new Set();
-  const push=n=>{const k=n.toLowerCase();if(!seen.has(k)){seen.add(k);out.push(n)}};
-  for(const p of parts){
-    const k=p.toLowerCase();
-    if(RULES.groups[k])RULES.groups[k].forEach(n=>push(RULES.alias[n.toLowerCase()]||n));
-    else push(RULES.alias[k]||p);
-  }
+  const out=expandNames(parts,raw);
   return out.length?out:[ch];
 }
-function buildArtists(){ARTS={};ART={};for(const s of SONGS){const a=artistsOf(s);ARTS[s[0]]=a;ART[s[0]]=a[0]}}
+/* A group only expands into its members when every member has songs of their own in the playlist.
+   Otherwise (say Run The Jewels, where nobody else has a solo song) the group stays as one artist. */
+function buildArtists(){
+  GEXP={};const direct={};
+  for(const s of SONGS)for(const n of artistsOf(s,true)){const k=n.toLowerCase();if(!RULES.groups[k])direct[k]=(direct[k]||0)+1}
+  for(const [g,members] of Object.entries(RULES.groups))GEXP[g]=members.every(m=>direct[(RULES.alias[m.toLowerCase()]||m).toLowerCase()]>0);
+  ARTS={};ART={};for(const s of SONGS){const a=artistsOf(s);ARTS[s[0]]=a;ART[s[0]]=a[0]}
+}
 const cur=()=>testMode?testMine:mine;
 const usedSupers=()=>Object.values(cur()).filter(c=>c===2).length;
 const doneCount=()=>Object.keys(cur()).length;

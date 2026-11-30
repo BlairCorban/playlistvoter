@@ -197,6 +197,8 @@ async function login(w, name, pw) {
     assert.deepStrictEqual(by('kCw_uXuil8k'), ['Allan Kingdom', 'Corbin']); // Corbin f.k.a. Spooky Black
     assert.deepStrictEqual(by('FvKBsfbF3fE'), ['Pouya', 'Allan Kingdom', 'Bobby Raps']);
     assert.deepStrictEqual(by('cAgNDydd4CQ'), ['Pouya', 'ZillaKami', 'SosMula']); // (With City Morgue)
+    assert.deepStrictEqual(by('QaPrQa3oMy0'), ['Run The Jewels']); // members have no songs of their own, so the group stays whole
+    assert.deepStrictEqual(by('eS8jXpbv-mA'), ['Clockwork Indigo', 'Flatbush Zombies', 'The Underachievers']); // same for Flatbush Zombies
     ok('artist aliases, groups and features resolve correctly');
   }
 
