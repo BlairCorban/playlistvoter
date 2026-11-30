@@ -457,6 +457,17 @@ function pickinessCard(vs){
    <div style="margin:10px 0">${groupLine(shown.map(r=>r.s))}</div>
    ${shown.map(r=>`<div class="row"><div style="width:90px">${esc(r.p.name)}</div>${sparkHtml(r.s)}<div class="mut" style="flex:1">${trendText(r.s)}</div></div>`).join('')}</div>`;
 }
+/* Ranks artists by a Bayesian average (the same idea behind IMDb's weighted rating). Each song's value is its score per vote
+   (up 1, super 3, down -1, skip 0). An artist's raw average is pulled toward the average of every song, by a prior worth
+   PRIOR songs, so two great songs can't outrank twenty good ones. Supers are already inside the score. */
+const PRIOR=4;
+function rankArtists(arr){
+  const vals=arr.filter(a=>a.n>0).map(a=>a.score/a.n);
+  const mu=vals.length?vals.reduce((x,y)=>x+y,0)/vals.length:0;
+  const m=new Map();
+  for(const a of arr){if(!a.n)continue;for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=m.get(k);if(!o){o={name:nm,songs:0,sum:0,sup:0};m.set(k,o)}o.songs++;o.sum+=a.score/a.n;o.sup+=a.sup}}
+  return [...m.values()].filter(o=>o.songs>=2).map(o=>({...o,raw:o.sum/o.songs,adj:(PRIOR*mu+o.sum)/(PRIOR+o.songs),mu})).sort((x,y)=>y.adj-x.adj||y.songs-x.songs);
+}
 /* artists with more than 3 songs in the playlist where under 20% of the (non-skip) votes were upvotes */
 function unlovedArtists(arr){
   const au=new Map();
@@ -474,11 +485,8 @@ function renderStats(){
   const unanimous=arr.filter(a=>a.cast>=minCast&&a.down===0&&a.pos===a.cast).sort((a,b)=>b.sup-a.sup||b.cast-a.cast).slice(0,8);
   const hated=arr.filter(a=>a.cast>=minCast&&a.pos===0).sort((a,b)=>b.down-a.down).slice(0,6);
   const ps=personStats(vs),pairs=agreement(vs);
-  const ar=new Map();
-  for(const a of arr){if(!a.n)continue;for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=ar.get(k);if(!o){o={name:nm,songs:0,score:0};ar.set(k,o)}o.songs++;o.score+=a.score}}
   const unloved=unlovedArtists(arr);
-  const artists=[...ar.values()].filter(o=>o.songs>=2).map(o=>({...o,avg:o.score/o.songs}));
-  const topA=[...artists].sort((a,b)=>b.avg-a.avg).slice(0,8),botA=[...artists].sort((a,b)=>a.avg-b.avg).slice(0,5);
+  const ranked=rankArtists(arr),topA=ranked.slice(0,10),botA=ranked.slice(-8).reverse();
   const src={1:[],2:[],3:[],4:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
   const avg=x=>x.length?(x.reduce((t,y)=>t+y,0)/x.length).toFixed(2):'–';
   const sc=arr.filter(a=>a.n>0).map(a=>a.score),lo=Math.min(...sc,-1),hi=Math.max(...sc,1);
@@ -501,9 +509,9 @@ function renderStats(){
   ${pairs.length?`<div class="card"><h3>Taste twins and opposites</h3><div class="mut">How often two people vote the same way, on songs they both voted on (up and super count as the same).</div>
    <div style="margin-top:8px"><b>Most alike</b></div>${pairs.slice(0,3).map(x=>`<div class="row"><div class="t">${esc(x.a.name)} + ${esc(x.b.name)}</div><b>${Math.round(x.pct*100)}%</b><span class="mut">${x.n} songs</span></div>`).join('')}
    <div style="margin-top:8px"><b>Least alike</b></div>${pairs.slice(-3).reverse().map(x=>`<div class="row"><div class="t">${esc(x.a.name)} + ${esc(x.b.name)}</div><b>${Math.round(x.pct*100)}%</b><span class="mut">${x.n} songs</span></div>`).join('')}</div>`:''}
-  <div class="card"><h3>Artists (best guess from titles)</h3><div class="mut">Average score per song. Features and group songs count for every artist on them, same-person aliases are merged, and artists need 2+ songs.</div>
-   <div style="margin-top:8px"><b>Most loved</b></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
-   <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs</span><b>${o.avg.toFixed(1)}</b></div>`).join('')}</div>
+  <div class="card"><h3>Artists (adjusted for number of songs)</h3><div class="mut">Score per vote (up 1, super 3, down -1, skip 0) averaged over an artist's songs, then pulled toward the playlist-wide average (${(ranked[0]?ranked[0].mu:0).toFixed(2)}) so artists with only a couple of songs don't win on luck. This is a Bayesian average, the same idea as IMDb's weighted rating, with the playlist average counting as ${PRIOR} extra songs. Features and group songs count for every artist on them, and artists need 2+ songs.</div>
+   <div style="margin-top:8px"><b>Most loved</b> <span class="mut">(adjusted score, raw average in brackets)</span></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
+   <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')}</div>
   <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where under 20% of the votes were upvotes (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>

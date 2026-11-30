@@ -217,6 +217,22 @@ async function login(w, name, pw) {
     assert.ok(list.every((x) => x.count > 3 && x.pos / x.cast < 0.2)); ok('unloved-artist stat only lists artists with 4+ songs under 20% upvotes');
   }
 
+  // artist ranking is adjusted for how many songs an artist has
+  {
+    const w = d.defaultView, has = (s, n) => Array.from(w.artistsOf(s)).includes(n);
+    const bones = SONGS.filter((s) => has(s, 'Bones')), smoke = SONGS.filter((s) => has(s, 'Smokepurpp'));
+    assert.ok(bones.length > 50 && smoke.length === 2);
+    const vs = ['A', 'B', 'C', 'D', 'E'].map((name) => ({ name, v: {} }));
+    for (const s of SONGS) for (const p of vs) p.v[s[0]] = 0; // everyone skips everything, so the playlist average is low
+    for (const s of bones) vs.forEach((p, i) => { p.v[s[0]] = i === 0 ? 2 : 1; }); // value (3 + 4) / 5 = 1.4
+    for (const s of smoke) vs.forEach((p, i) => { p.v[s[0]] = i < 2 ? 2 : 1; }); // value (6 + 3) / 5 = 1.8, higher raw average
+    const ranked = Array.from(w.rankArtists(Array.from(w.aggregate(vs).values())));
+    const B = ranked.find((x) => x.name === 'Bones'), S = ranked.find((x) => x.name === 'Smokepurpp');
+    assert.ok(S.raw > B.raw); ok('two-song artist has the higher raw average');
+    assert.ok(B.adj > S.adj && ranked.indexOf(B) < ranked.indexOf(S)); ok('adjusted ranking puts the 80-song artist ahead of the 2-song one');
+    assert.ok(S.adj < S.raw && S.adj > S.mu); ok('small artists are pulled toward the playlist average');
+  }
+
   // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)
   {
     const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
