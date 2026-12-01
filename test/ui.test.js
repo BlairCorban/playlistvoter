@@ -217,6 +217,17 @@ async function login(w, name, pw) {
     assert.ok(list.every((x) => x.count > 3 && x.pos / x.cast < 0.2)); ok('unloved-artist stat only lists artists with 4+ songs under 20% upvotes');
   }
 
+  // hottest take: when several songs are equally 'only you liked it', the one with the most voters against you wins
+  {
+    const w = d.defaultView, ids = SONGS.map((s) => s[0]);
+    const mk = (name) => ({ name, v: {} });
+    const A = mk('A'), B = mk('B'), C = mk('C'), D = mk('D'), E = mk('E');
+    A.v[ids[0]] = 1; B.v[ids[0]] = -1; C.v[ids[0]] = -1; D.v[ids[0]] = -1; E.v[ids[0]] = 0; // 3 others, all down (found first)
+    A.v[ids[1]] = 1; for (const p of [B, C, D, E]) p.v[ids[1]] = -1; // 4 others, all down
+    const vs = [A, B, C, D, E], card = w.wrappedFor(vs, A, w.personStats(vs), w.agreement(vs)).find((c) => c.title === 'Your hottest take');
+    assert.ok(card.body.includes('4 others voted too') && card.body.includes(SONGS[1][1].replace(/&/g, '&amp;'))); ok('hottest take prefers the song with the most voters against you');
+  }
+
   // artist ranking is adjusted for how many songs an artist has
   {
     const w = d.defaultView, has = (s, n) => Array.from(w.artistsOf(s)).includes(n);

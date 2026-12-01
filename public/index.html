@@ -559,8 +559,12 @@ function wrappedFor(vs,p,ps,pairs){
   const love=at.filter(o=>o.me.n>=2&&o.ot.n>=4&&o.me.sum/o.me.n>=0.5&&o.ot.sum/o.ot.n<=-0.1).sort((a,b)=>(b.me.sum/b.me.n-b.ot.sum/b.ot.n)-(a.me.sum/a.me.n-a.ot.sum/a.ot.n));
   if(love.length){const o=love[0];cards.push({em:'💘',title:`Your ${esc(o.name)} thing`,body:`<p>You were ${Math.round(o.me.pos/o.me.n*100)}% positive on ${esc(o.name)}. The rest of the group was only ${Math.round(o.ot.pos/o.ot.n*100)}% positive. Taste is a personal thing.</p>`})}
   /* hot take */
-  let best=null,bd=0;
-  for(const [id,x] of Object.entries(p.v)){if(x===0)continue;let sum=0,n=0;for(const q of vs){if(q===p)continue;const y=q.v[id];if(y===undefined||y===0)continue;sum+=sgn(y);n++}if(n<3)continue;const d=Math.abs(sum/n-sgn(x));if(d>bd){bd=d;best=id}}
+  /* Hottest take = the biggest gap between your vote and the room. Lots of songs can hit the maximum gap, so ties go to the one
+     with the most other voters disagreeing, then to a super vote, so it's the loudest disagreement and not just the first song found. */
+  let best=null,bd=0,bn=0,bs=0;
+  for(const [id,x] of Object.entries(p.v)){if(x===0)continue;let sum=0,n=0;for(const q of vs){if(q===p)continue;const y=q.v[id];if(y===undefined||y===0)continue;sum+=sgn(y);n++}if(n<3)continue;
+    const d=Math.abs(sum/n-sgn(x)),su=x===2?1:0;
+    if(d>bd+1e-9||(Math.abs(d-bd)<=1e-9&&(n>bn||(n===bn&&su>bs)))){bd=d;bn=n;bs=su;best=id}}
   if(best&&bd>=1){const o=others(vs,p,best);cards.push({em:'🌶️',title:'Your hottest take',body:`<p>You voted ${p.v[best]===-1?'👎 down':p.v[best]===2?'⭐ super':'👍 up'} on this. ${o.cast} other${o.cast===1?'':'s'} voted too: ${o.pos} up, ${o.down} down.</p>${songLine(best)}`})}
   /* style */
   const byDown=[...ps].sort((a,b)=>b.downRate-a.downRate),byGen=[...ps].sort((a,b)=>b.posRate-a.posRate),bySkip=[...ps].sort((a,b)=>b.skips-a.skips);
