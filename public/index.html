@@ -526,6 +526,7 @@ function renderStats(){
   <div class="card"><h3>Artists (adjusted for number of songs)</h3><div class="mut">Score per vote (up 1, super 3, down -1, skip 0) averaged over an artist's songs, then pulled toward the playlist-wide average (${(ranked[0]?ranked[0].mu:0).toFixed(2)}) so artists with only a couple of songs don't win on luck. This is a Bayesian average, the same idea as IMDb's weighted rating, with the playlist average counting as ${PRIOR} extra songs. Features and group songs count for every artist on them, and artists need 2+ songs.</div>
    <div style="margin-top:8px"><b>Most loved</b> <span class="mut">(adjusted score, raw average in brackets)</span></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
    <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')}</div>
+  ${(()=>{const nm=nearMisses(vs);return nm.length?`<div class="card"><h3>So close to ${thr}</h3><div class="mut">Missed the cut-off only because of downvotes (follows the cut-off on Results).</div><div class="scrolllist">${nm.map(m=>missLine(m,null)).join('')}</div></div>`:''})()}
   ${budsCardStats(vs,pairs)}
   ${teamsCardStats(vs)}
   <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where under 20% of the votes were upvotes (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
@@ -619,6 +620,28 @@ function budText(an,bn,bd){
   if(bd.bLoves.length)s+=` ${esc(bn)} loves <b>${L(bd.bLoves)}</b> but ${esc(an)} ${you?'hate':'hates'} ${bd.bLoves.length===1?'it':'them'}.`;
   return s;
 }
+/* songs that just missed the cut-off only because of downvotes (score metric), and who cast them */
+function nearMisses(vs){
+  if(metric!=='score')return [];
+  const out=[];
+  for(const a of aggregate(vs).values()){
+    if(a.n<=0||a.score>=thr||a.down<1)continue;
+    const def=thr-a.score;if(def>a.down||def>2)continue;
+    const ups=[],downs=[];
+    for(const q of vs){const x=q.v[a.s[0]];if(x>0)ups.push(q.name);else if(x<0)downs.push(q.name)}
+    out.push({s:a.s,score:a.score,def,ups,downs});
+  }
+  out.sort((x,y)=>x.def-y.def||x.downs.length-y.downs.length||y.ups.length-x.ups.length);
+  return out;
+}
+function missLine(m,self){
+  const nm=n=>n===self?'you':n,j=l=>joinNames(l.map(nm));
+  const title=`<span class="song">${esc(m.s[1])}</span>`;
+  const who=m.downs.length===1?`${j(m.downs)} hadn't downvoted`:`${j(m.downs)} hadn't downvoted it`;
+  const lead=m.ups.length?`Sorry ${j(m.ups)}, `:'Sorry, ';
+  const fix=m.def===1?(m.downs.length===1?`if ${who}`:`if just one of ${j(m.downs)} hadn't downvoted`):`if ${j(m.downs)} hadn't downvoted`;
+  return `<p>${lead}${fix} ${title} would've hit ${thr}. <span class="mut">(sits on ${m.score})</span></p>`;
+}
 function songLine(id,extra){const s=BYID.get(id);return `<span class="song">${esc(s[1])}${extra?` <span class="mut">${extra}</span>`:''}</span>`}
 function wrappedFor(vs,p,ps,pairs){
   const cards=[];const me_=ps.find(x=>x.p===p);
@@ -662,6 +685,8 @@ function wrappedFor(vs,p,ps,pairs){
     cards.push({em:'👯',title:'How alike you are',body:`<p>Most like you: <b>${esc(nm(t))}</b> (${Math.round(t.pct*100)}% the same votes).</p><p>Least like you: <b>${esc(nm(o))}</b> (${Math.round(o.pct*100)}%).</p>
     <div style="margin-top:12px">${mine_.map(x=>{const pc=Math.round(x.pct*100);return `<div class="row"><div style="width:90px">${esc(nm(x))}</div><div style="flex:1;background:#2a2f3a;border-radius:6px;height:12px;overflow:hidden"><div style="width:${pc}%;height:100%;background:var(--accent,#7c9cff)"></div></div><div style="width:48px;text-align:right"><b>${pc}%</b></div></div>`}).join('')}</div>
     <p class="mut">How often you voted the same way as each person on songs you both voted on (up and super count as the same, skips ignored).</p>`})}
+  { const mine2=nearMisses(vs).filter(m=>m.downs.includes(p.name)&&m.def<=1).slice(0,15);
+    if(mine2.length)cards.push({em:'🔪',title:`Songs you kept out of the ${thr}+ club`,body:`<div class="scrolllist">${mine2.map(m=>missLine(m,p.name)).join('')}</div><p class="mut">Songs one point short of ${thr} where your downvote made the difference${mine2.some(m=>m.downs.length>1)?' (with others, any one of you flipping it would do)':''}.</p>`}); }
   { /* best buds and artist teams */
     const av=artistVotes(vs);
     const buds=mine_.slice(0,4).map(x=>{const q=(x.a===p?x.b:x.a);const bd=budBreakdown(p.name,q.name,av);const tx=budText('You',q.name,bd);return tx?`<p><span class="mut">${Math.round(x.pct*100)}% alike.</span> ${tx}</p>`:''}).join('');
@@ -701,6 +726,8 @@ function groupAwards(vs,ps,pairs){
     if(up.d>=0.05)cards.push({em:'😮‍💨',title:'Got the most worn down',body:`<p><b>${esc(up.p.name)}</b> got pickier as the list went on (+${Math.round(up.d*100)} points of downvotes from start to finish).</p>`});
     if(dn.d<=-0.05)cards.push({em:'😌',title:'Mellowed out the most',body:`<p><b>${esc(dn.p.name)}</b> got more forgiving as they went (${Math.round(dn.d*100)} points of downvotes).</p>`});
   }
+  { const nm=nearMisses(vs);
+    if(nm.length)cards.push({em:'💔',title:`So close to ${thr}`,body:`<div class="scrolllist">${nm.map(m=>missLine(m,null)).join('')}</div><p class="mut">Songs that missed the cut-off (score ${thr}, change it on Results) but would have made it without downvotes. Only songs within 2 points.</p>`}); }
   { const tm=teamsHtml(vs,artistVotes(vs),null,8);
     if(tm.count||tm.extra)cards.push({em:'⚔️',title:'Artist teams',body:`${tm.lines}${tm.extra}`}); }
   if(pairs.length){const t=pairs[0],o=pairs[pairs.length-1];cards.push({em:'💞',title:'Closest pair',body:`<p><b>${esc(t.a.name)}</b> and <b>${esc(t.b.name)}</b> voted the same way ${Math.round(t.pct*100)}% of the time.</p>`});cards.push({em:'⚡',title:'Furthest apart',body:`<p><b>${esc(o.a.name)}</b> and <b>${esc(o.b.name)}</b> agreed only ${Math.round(o.pct*100)}% of the time.</p>`})}

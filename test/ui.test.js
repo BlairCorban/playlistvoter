@@ -262,6 +262,19 @@ async function login(w, name, pw) {
     assert.ok(t2.loved.some((x) => x.o.name === 'Bones')); ok('artist everyone loves is listed as unanimous');
   }
 
+  // near misses: songs held under the cut-off only by downvotes
+  {
+    const w = d.defaultView, id = SONGS[3][0], mk = (name, x) => ({ name, v: { [id]: x } });
+    const vs = [mk('Angus', 1), mk('Adam', 1), mk('Campbell', 1), mk('Blair', -1)];
+    w.eval('thr=3;metric="score"');
+    const nm = Array.from(w.nearMisses(vs));
+    assert.strictEqual(nm.length, 1); assert.strictEqual(nm[0].def, 1); ok('song one point short is a near miss');
+    const line = w.missLine(nm[0], null);
+    assert.ok(line.includes('Sorry Angus, Adam and Campbell') && line.includes("Blair hadn't downvoted") && line.includes("would've hit 3")); ok('near-miss sentence names fans and the downvoter');
+    w.eval('thr=2'); assert.strictEqual(Array.from(w.nearMisses(vs)).length, 0); ok('song already over the cut-off is not a near miss');
+    w.eval('thr=4');
+  }
+
   // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)
   {
     const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
