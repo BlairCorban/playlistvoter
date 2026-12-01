@@ -474,6 +474,20 @@ function unlovedArtists(arr){
   for(const a of arr){for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=au.get(k);if(!o){o={name:nm,count:0,pos:0,cast:0};au.set(k,o)}o.count++;o.pos+=a.pos;o.cast+=a.cast}}
   return [...au.values()].filter(o=>o.count>3&&o.cast>0&&o.pos/o.cast<0.2).map(o=>({s:[null,o.name,''],...o,rate:o.pos/o.cast})).sort((x,y)=>x.rate-y.rate||y.count-x.count);
 }
+function budsCardStats(vs,pairs){
+  if(pairs.length<1)return '';
+  const av=artistVotes(vs);
+  const line=(x)=>{const tx=budText(x.a.name,x.b.name,budBreakdown(x.a.name,x.b.name,av));return tx?`<p><span class="mut">${Math.round(x.pct*100)}% alike.</span> ${tx}</p>`:''};
+  const close=pairs.slice(0,6).map(line).join(''),far=pairs.slice(-3).reverse().map(line).join('');
+  if(!close&&!far)return '';
+  return `<div class="card"><h3>Best buds: who agrees on what</h3><div class="mut">Artists with 4+ songs. Love = ${Math.round(LOVE*100)}%+ of someone's votes on them were upvotes, can't stand = ${Math.round(HATE*100)}% or less, and each person needs ${MINV}+ votes on that artist.</div>
+   ${close?`<div style="margin-top:8px"><b>Closest pairs</b></div>${close}`:''}${far?`<div style="margin-top:8px"><b>Furthest apart</b></div>${far}`:''}</div>`;
+}
+function teamsCardStats(vs){
+  const tm=teamsHtml(vs,artistVotes(vs),null,10);
+  if(!tm.count&&!tm.extra)return '';
+  return `<div class="card"><h3>Artist teams</h3><div class="mut">Who's on team and who's anti, for artists with 4+ songs where at least half the group has a clear stance.</div>${tm.lines}${tm.extra}</div>`;
+}
 function renderStats(){
   const vs=voters();
   if(!vs.length){$('#app').innerHTML='<div class="card">No stats yet. They only include people who have voted on at least 90% of the songs, and nobody has got there yet.</div>'+votersTable();return}
@@ -512,6 +526,8 @@ function renderStats(){
   <div class="card"><h3>Artists (adjusted for number of songs)</h3><div class="mut">Score per vote (up 1, super 3, down -1, skip 0) averaged over an artist's songs, then pulled toward the playlist-wide average (${(ranked[0]?ranked[0].mu:0).toFixed(2)}) so artists with only a couple of songs don't win on luck. This is a Bayesian average, the same idea as IMDb's weighted rating, with the playlist average counting as ${PRIOR} extra songs. Features and group songs count for every artist on them, and artists need 2+ songs.</div>
    <div style="margin-top:8px"><b>Most loved</b> <span class="mut">(adjusted score, raw average in brackets)</span></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
    <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')}</div>
+  ${budsCardStats(vs,pairs)}
+  ${teamsCardStats(vs)}
   <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where under 20% of the votes were upvotes (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>
@@ -536,6 +552,72 @@ function artistTable(vs,p){
     }
   }
   return [...t.values()];
+}
+/* ---------- artist teams and best buds ---------- */
+const LOVE=0.65,HATE=0.3,MINV=3;
+/* per artist, per voter: how many of their votes on that artist's songs were upvotes (skips ignored) */
+function artistVotes(vs){
+  const m=new Map();
+  for(const s of SONGS)for(const nm of ARTS[s[0]]){
+    const k=nm.toLowerCase();let o=m.get(k);if(!o){o={name:nm,songs:0,by:new Map()};m.set(k,o)}
+    o.songs++;
+    for(const p of vs){const x=p.v[s[0]];if(x===undefined||x===0)continue;let b=o.by.get(p.name);if(!b){b={pos:0,cast:0};o.by.set(p.name,b)}b.cast++;if(x>0)b.pos++}
+  }
+  return m;
+}
+function stanceOf(b){if(!b||b.cast<MINV)return null;const r=b.pos/b.cast;return r>=LOVE?'love':r<=HATE?'hate':'meh'}
+function joinNames(a){a=a.map(esc);return a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1]}
+const beOf=a=>a.length===1&&a[0]!=='You'?'is':'are';
+function artistTeams(vs,av){
+  const out={splits:[],loved:[],hated:[]};
+  const need=Math.max(3,Math.ceil(vs.length*0.5)),most=Math.max(4,Math.ceil(vs.length*0.7));
+  for(const o of av.values()){
+    if(o.songs<4)continue;
+    const fans=[],haters=[],meh=[];
+    for(const p of vs){const st=stanceOf(o.by.get(p.name));if(st==='love')fans.push(p.name);else if(st==='hate')haters.push(p.name);else if(st==='meh')meh.push(p.name)}
+    const decided=fans.length+haters.length;
+    if(fans.length&&haters.length&&decided>=need)out.splits.push({o,fans,haters,meh,w:Math.min(fans.length,haters.length)*100+decided*10+o.songs/100});
+    else if(!haters.length&&fans.length>=most)out.loved.push({o,n:fans.length});
+    else if(!fans.length&&haters.length>=most)out.hated.push({o,n:haters.length});
+  }
+  out.splits.sort((a,b)=>b.w-a.w);
+  out.loved.sort((a,b)=>b.n-a.n||b.o.songs-a.o.songs);out.hated.sort((a,b)=>b.n-a.n||b.o.songs-a.o.songs);
+  return out;
+}
+/* self: the name to show as "You" (wrapped), or null for the neutral stats page */
+function teamLine(t,self){
+  const f=t.fans.map(n=>n===self?'You':n),h=t.haters.map(n=>n===self?'You':n),m=t.meh.map(n=>n===self?'You':n);
+  const nm=esc(t.o.name);
+  return `<b>${joinNames(f)}</b> ${beOf(f)} on team <b>${nm}</b>, but <b>${joinNames(h)}</b> ${beOf(h)} anti-${nm}.${m.length?` <span class="mut">(${joinNames(m)} ${beOf(m)} on the fence.)</span>`:''}`;
+}
+function teamsHtml(vs,av,self,limit){
+  const t=artistTeams(vs,av);
+  const mine=self?t.splits.filter(x=>x.fans.includes(self)||x.haters.includes(self)):t.splits;
+  const lines=mine.slice(0,limit).map(x=>`<p>${teamLine(x,self)}</p>`).join('');
+  const extra=(t.loved.length?`<p>Everyone is on board with <b>${t.loved.slice(0,6).map(x=>esc(x.o.name)).join(', ')}</b>.</p>`:'')+(t.hated.length?`<p>Nobody has time for <b>${t.hated.slice(0,6).map(x=>esc(x.o.name)).join(', ')}</b>.</p>`:'');
+  return {lines,extra,count:mine.length};
+}
+/* what two people share: artists they both love, both hate, and where they clash */
+function budBreakdown(a,b,av){
+  const both=[],hate=[],aLoves=[],bLoves=[];
+  for(const o of av.values()){
+    const sa=stanceOf(o.by.get(a)),sb=stanceOf(o.by.get(b));if(!sa||!sb)continue;
+    if(sa==='love'&&sb==='love')both.push(o);else if(sa==='hate'&&sb==='hate')hate.push(o);
+    else if(sa==='love'&&sb==='hate')aLoves.push(o);else if(sa==='hate'&&sb==='love')bLoves.push(o);
+  }
+  const by=(x,y)=>y.songs-x.songs,top=(l,n)=>l.sort(by).slice(0,n).map(o=>esc(o.name));
+  return {both:top(both,6),hate:top(hate,6),aLoves:top(aLoves,4),bLoves:top(bLoves,4)};
+}
+function budText(an,bn,bd){
+  const L=l=>l.length<2?l.join(''):l.slice(0,-1).join(', ')+' and '+l[l.length-1];
+  const parts=[];
+  if(bd.both.length)parts.push(`both love <b>${L(bd.both)}</b>`);
+  if(bd.hate.length)parts.push(`both can't stand <b>${L(bd.hate)}</b>`);
+  let s=parts.length?`${esc(an)} and ${esc(bn)} ${parts.join(', and ')}.`:'';
+  const you=an==='You';
+  if(bd.aLoves.length)s+=` ${esc(an)} ${you?'love':'loves'} <b>${L(bd.aLoves)}</b> but ${esc(bn)} hates ${bd.aLoves.length===1?'it':'them'}.`;
+  if(bd.bLoves.length)s+=` ${esc(bn)} loves <b>${L(bd.bLoves)}</b> but ${esc(an)} ${you?'hate':'hates'} ${bd.bLoves.length===1?'it':'them'}.`;
+  return s;
 }
 function songLine(id,extra){const s=BYID.get(id);return `<span class="song">${esc(s[1])}${extra?` <span class="mut">${extra}</span>`:''}</span>`}
 function wrappedFor(vs,p,ps,pairs){
@@ -580,6 +662,13 @@ function wrappedFor(vs,p,ps,pairs){
     cards.push({em:'👯',title:'How alike you are',body:`<p>Most like you: <b>${esc(nm(t))}</b> (${Math.round(t.pct*100)}% the same votes).</p><p>Least like you: <b>${esc(nm(o))}</b> (${Math.round(o.pct*100)}%).</p>
     <div style="margin-top:12px">${mine_.map(x=>{const pc=Math.round(x.pct*100);return `<div class="row"><div style="width:90px">${esc(nm(x))}</div><div style="flex:1;background:#2a2f3a;border-radius:6px;height:12px;overflow:hidden"><div style="width:${pc}%;height:100%;background:var(--accent,#7c9cff)"></div></div><div style="width:48px;text-align:right"><b>${pc}%</b></div></div>`}).join('')}</div>
     <p class="mut">How often you voted the same way as each person on songs you both voted on (up and super count as the same, skips ignored).</p>`})}
+  { /* best buds and artist teams */
+    const av=artistVotes(vs);
+    const buds=mine_.slice(0,4).map(x=>{const q=(x.a===p?x.b:x.a);const bd=budBreakdown(p.name,q.name,av);const tx=budText('You',q.name,bd);return tx?`<p><span class="mut">${Math.round(x.pct*100)}% alike.</span> ${tx}</p>`:''}).join('');
+    if(buds)cards.push({em:'🫶',title:'You and your best buds',body:`${buds}<p class="mut">"Love" means at least ${Math.round(LOVE*100)}% of someone's votes on an artist were upvotes, "can't stand" means ${Math.round(HATE*100)}% or less, and it needs ${MINV}+ votes from each person on that artist.</p>`});
+    const tm=teamsHtml(vs,av,p.name,6);
+    if(tm.count)cards.push({em:'🏴',title:'Your artist teams',body:`${tm.lines}<p class="mut">Only artists with 4+ songs, where at least half the group has a clear stance.</p>`});
+  }
   return cards;
 }
 function groupAwards(vs,ps,pairs){
@@ -612,6 +701,8 @@ function groupAwards(vs,ps,pairs){
     if(up.d>=0.05)cards.push({em:'😮‍💨',title:'Got the most worn down',body:`<p><b>${esc(up.p.name)}</b> got pickier as the list went on (+${Math.round(up.d*100)} points of downvotes from start to finish).</p>`});
     if(dn.d<=-0.05)cards.push({em:'😌',title:'Mellowed out the most',body:`<p><b>${esc(dn.p.name)}</b> got more forgiving as they went (${Math.round(dn.d*100)} points of downvotes).</p>`});
   }
+  { const tm=teamsHtml(vs,artistVotes(vs),null,8);
+    if(tm.count||tm.extra)cards.push({em:'⚔️',title:'Artist teams',body:`${tm.lines}${tm.extra}`}); }
   if(pairs.length){const t=pairs[0],o=pairs[pairs.length-1];cards.push({em:'💞',title:'Closest pair',body:`<p><b>${esc(t.a.name)}</b> and <b>${esc(t.b.name)}</b> voted the same way ${Math.round(t.pct*100)}% of the time.</p>`});cards.push({em:'⚡',title:'Furthest apart',body:`<p><b>${esc(o.a.name)}</b> and <b>${esc(o.b.name)}</b> agreed only ${Math.round(o.pct*100)}% of the time.</p>`})}
   return cards;
 }

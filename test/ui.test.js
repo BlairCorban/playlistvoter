@@ -244,6 +244,24 @@ async function login(w, name, pw) {
     assert.ok(S.adj < S.raw && S.adj > S.mu); ok('small artists are pulled toward the playlist average');
   }
 
+  // best buds and artist teams
+  {
+    const w = d.defaultView;
+    const bones = SONGS.filter((s) => Array.from(w.artistsOf(s)).includes('Bones')).map((s) => s[0]);
+    const mk = (name, x) => { const v = {}; bones.forEach((id) => { v[id] = x; }); return { name, v }; };
+    const vs = [mk('Angus', 1), mk('Adam', 1), mk('Morehu', 1), mk('Campbell', -1), mk('Manu', -1), mk('Blair', -1)];
+    const av = w.artistVotes(vs), t = w.artistTeams(vs, av);
+    const sp = t.splits.find((x) => x.o.name === 'Bones');
+    assert.ok(sp && sp.fans.length === 3 && sp.haters.length === 3); ok('artist teams split Bones fans from haters');
+    const line = w.teamLine(sp, null);
+    assert.ok(line.includes('<b>Angus, Adam and Morehu</b> are on team <b>Bones</b>') && line.includes('<b>Campbell, Manu and Blair</b> are anti-Bones')); ok('team sentence reads naturally');
+    const bd = w.budBreakdown('Angus', 'Adam', av), bd2 = w.budBreakdown('Angus', 'Campbell', av);
+    assert.ok(Array.from(bd.both).includes('Bones') && Array.from(bd2.aLoves).includes('Bones') && !Array.from(bd2.both).includes('Bones')); ok('best bud breakdown separates shared love from clashes');
+    assert.ok(w.budText('You', 'Campbell', bd2).includes('but Campbell hates')); ok('clash sentence names who hates what');
+    const all = [mk('A', 1), mk('B', 1), mk('C', 1), mk('D', 1)], t2 = w.artistTeams(all, w.artistVotes(all));
+    assert.ok(t2.loved.some((x) => x.o.name === 'Bones')); ok('artist everyone loves is listed as unanimous');
+  }
+
   // adding a batch of songs must not change anyone's existing order (pickiness charts rely on it)
   {
     const hash = (s) => { let h = 2166136261; for (const c of s) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
