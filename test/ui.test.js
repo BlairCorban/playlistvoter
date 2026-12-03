@@ -262,6 +262,16 @@ async function login(w, name, pw) {
     assert.ok(t2.loved.some((x) => x.o.name === 'Bones')); ok('artist everyone loves is listed as unanimous');
   }
 
+  // every voter gets a best and a worst bud on Stats
+  {
+    const w = d.defaultView, ids = SONGS.slice(0, 60).map((s) => s[0]);
+    const mk = (name, f) => { const v = {}; ids.forEach((id, i) => { v[id] = f(i); }); return { name, v }; };
+    const vs = [mk('A', (i) => (i % 2 ? 1 : -1)), mk('B', (i) => (i % 2 ? 1 : -1)), mk('C', (i) => (i % 2 ? -1 : 1))];
+    const html = w.budsCardStats(vs, Array.from(w.agreement(vs)));
+    for (const n of ['A', 'B', 'C']) assert.ok(html.includes(`<b style="font-size:1.05em">${n}</b>`));
+    assert.strictEqual((html.match(/Best bud:/g) || []).length, 3); assert.strictEqual((html.match(/Worst bud:/g) || []).length, 3); ok('every voter has a best bud and a worst bud');
+  }
+
   // near misses: songs held under the cut-off only by downvotes
   {
     const w = d.defaultView, id = SONGS[3][0], mk = (name, x) => ({ name, v: { [id]: x } });

@@ -478,11 +478,16 @@ function unlovedArtists(arr,lim){
 function budsCardStats(vs,pairs){
   if(pairs.length<1)return '';
   const av=artistVotes(vs);
-  const line=(x)=>{const tx=budText(x.a.name,x.b.name,budBreakdown(x.a.name,x.b.name,av));return tx?`<p><span class="mut">${Math.round(x.pct*100)}% alike.</span> ${tx}</p>`:''};
-  const close=pairs.slice(0,6).map(line).join(''),far=pairs.slice(-3).reverse().map(line).join('');
-  if(!close&&!far)return '';
-  return `<div class="card"><h3>Best buds: who agrees on what</h3><div class="mut">Artists with 4+ songs. Love = ${Math.round(LOVE*100)}%+ of someone's votes on them were upvotes, can't stand = ${Math.round(HATE*100)}% or less, and each person needs ${MINV}+ votes on that artist.</div>
-   ${close?`<div style="margin-top:8px"><b>Closest pairs</b></div>${close}`:''}${far?`<div style="margin-top:8px"><b>Furthest apart</b></div>${far}`:''}</div>`;
+  const rows=vs.map(p=>{
+    const mine=pairs.filter(x=>x.a===p||x.b===p);if(!mine.length)return '';
+    const other=x=>x.a===p?x.b:x.a;
+    const best=mine[0],worst=mine.length>1?mine[mine.length-1]:null;
+    const one=(x,label)=>{const q=other(x),tx=budText(p.name,q.name,budBreakdown(p.name,q.name,av));
+      return `<p><b>${label}: ${esc(q.name)}</b> <span class="mut">${Math.round(x.pct*100)}% alike</span>${tx?`<br>${tx}`:''}</p>`};
+    return `<div style="margin-top:12px"><div><b style="font-size:1.05em">${esc(p.name)}</b></div>${one(best,'Best bud')}${worst?one(worst,'Worst bud'):''}</div>`;
+  }).join('');
+  if(!rows)return '';
+  return `<div class="card"><h3>Best and worst buds</h3><div class="mut">Everyone's closest and furthest match, with the artists behind it (4+ songs). Love = ${Math.round(LOVE*100)}%+ of someone's votes on them were upvotes, can't stand = ${Math.round(HATE*100)}% or less, and each person needs ${MINV}+ votes on that artist.</div>${rows}</div>`;
 }
 function teamsCardStats(vs){
   const tm=teamsHtml(vs,artistVotes(vs),null,10);
