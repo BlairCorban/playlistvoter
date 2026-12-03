@@ -469,10 +469,11 @@ function rankArtists(arr){
   return [...m.values()].filter(o=>o.songs>=2).map(o=>({...o,raw:o.sum/o.songs,adj:(PRIOR*mu+o.sum)/(PRIOR+o.songs),mu})).sort((x,y)=>y.adj-x.adj||y.songs-x.songs);
 }
 /* artists with more than 3 songs in the playlist where under 20% of the (non-skip) votes were upvotes */
-function unlovedArtists(arr){
+function unlovedArtists(arr,lim){
+  lim=lim||0.2;
   const au=new Map();
   for(const a of arr){for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=au.get(k);if(!o){o={name:nm,count:0,pos:0,cast:0};au.set(k,o)}o.count++;o.pos+=a.pos;o.cast+=a.cast}}
-  return [...au.values()].filter(o=>o.count>3&&o.cast>0&&o.pos/o.cast<0.2).map(o=>({s:[null,o.name,''],...o,rate:o.pos/o.cast})).sort((x,y)=>x.rate-y.rate||y.count-x.count);
+  return [...au.values()].filter(o=>o.count>3&&o.cast>0&&o.pos/o.cast<lim).map(o=>({s:[null,o.name,''],...o,rate:o.pos/o.cast})).sort((x,y)=>x.rate-y.rate||y.count-x.count);
 }
 function budsCardStats(vs,pairs){
   if(pairs.length<1)return '';
@@ -499,7 +500,8 @@ function renderStats(){
   const unanimous=arr.filter(a=>a.cast>=minCast&&a.down===0&&a.pos===a.cast).sort((a,b)=>b.sup-a.sup||b.cast-a.cast).slice(0,8);
   const hated=arr.filter(a=>a.cast>=minCast&&a.pos===0).sort((a,b)=>b.down-a.down).slice(0,6);
   const ps=personStats(vs),pairs=agreement(vs);
-  const unloved=unlovedArtists(arr);
+  let unloved=unlovedArtists(arr),unlovedCut=20;
+  if(unloved.length<6){const wide=unlovedArtists(arr,0.5);unloved=wide.slice(0,Math.max(6,unloved.length));unlovedCut=unloved.length?Math.min(50,Math.ceil(Math.max(...unloved.map(o=>o.rate))*100+0.001)):20}
   const ranked=rankArtists(arr),topA=ranked.slice(0,10),botA=ranked.slice(-8).reverse();
   const src={1:[],2:[],3:[],4:[]};for(const a of arr)if(a.n)src[a.s[3]].push(a.score);
   const avg=x=>x.length?(x.reduce((t,y)=>t+y,0)/x.length).toFixed(2):'–';
@@ -529,7 +531,7 @@ function renderStats(){
   ${(()=>{const nm=nearMisses(vs);return nm.length?`<div class="card"><h3>So close to ${thr}</h3><div class="mut">Missed the cut-off only because of downvotes (follows the cut-off on Results).</div><div class="scrolllist">${nm.map(m=>missLine(m,null)).join('')}</div></div>`:''})()}
   ${budsCardStats(vs,pairs)}
   ${teamsCardStats(vs)}
-  <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where under 20% of the votes were upvotes (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
+  <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where ${unlovedCut<=20?'under 20%':'the lowest share'} of the votes were upvotes${unlovedCut>20?` (loosened so the list isn't empty, now up to ${unlovedCut}%)`:''} (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
   <div class="card"><h3>Playlist 1 vs playlist 2</h3><div class="grid">
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>
    <div class="tile"><span class="mut">Playlist 2 only</span><b>${avg(src[2])}</b><span class="mut">avg score</span></div>
