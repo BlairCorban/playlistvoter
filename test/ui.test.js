@@ -280,7 +280,7 @@ async function login(w, name, pw) {
     const nm = Array.from(w.nearMisses(vs));
     assert.strictEqual(nm.length, 1); assert.strictEqual(nm[0].def, 1); ok('song one point short is a near miss');
     const line = w.missLine(nm[0], null);
-    assert.ok(line.includes('Sorry Angus, Adam and Campbell') && line.includes("Blair hadn't downvoted") && line.includes("would've hit 3")); ok('near-miss sentence names fans and the downvoter');
+    assert.ok(line.includes("didn't make 3 because Blair said no") && !line.includes('Angus')); ok('near-miss sentence only names the downvoter');
     w.eval('thr=2'); assert.strictEqual(Array.from(w.nearMisses(vs)).length, 0); ok('song already over the cut-off is not a near miss');
     w.eval('thr=4');
   }

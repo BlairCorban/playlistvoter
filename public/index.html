@@ -642,12 +642,10 @@ function nearMisses(vs){
   return out;
 }
 function missLine(m,self){
-  const nm=n=>n===self?'you':n,j=l=>joinNames(l.map(nm));
-  const title=`<span class="song">${esc(m.s[1])}</span>`;
-  const who=m.downs.length===1?`${j(m.downs)} hadn't downvoted`:`${j(m.downs)} hadn't downvoted it`;
-  const lead=m.ups.length?`Sorry ${j(m.ups)}, `:'Sorry, ';
-  const fix=m.def===1?(m.downs.length===1?`if ${who}`:`if just one of ${j(m.downs)} hadn't downvoted`):`if ${j(m.downs)} hadn't downvoted`;
-  return `<p>${lead}${fix} ${title} would've hit ${thr}. <span class="mut">(sits on ${m.score})</span></p>`;
+  const nm=n=>n===self?'you':n,names=m.downs.map(nm);
+  const who=m.def===1&&names.length>1?names.slice(0,-1).join(', ')+' or '+names[names.length-1]:joinNames(names);
+  
+  return `<p><b>${esc(m.s[1])}</b> didn't make ${thr} because ${who} said no. <span class="mut">(sits on ${m.score})</span></p>`;
 }
 function songLine(id,extra){const s=BYID.get(id);return `<span class="song">${esc(s[1])}${extra?` <span class="mut">${extra}</span>`:''}</span>`}
 function wrappedFor(vs,p,ps,pairs){
