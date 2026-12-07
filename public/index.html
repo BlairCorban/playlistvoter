@@ -503,7 +503,7 @@ function renderStats(){
   const divisive=arr.filter(a=>a.pos>=2&&a.down>=2).sort((a,b)=>Math.min(b.pos,b.down)-Math.min(a.pos,a.down)||b.cast-a.cast).slice(0,8);
   const minCast=Math.max(3,Math.ceil(vs.length*0.5));
   const unanimous=arr.filter(a=>a.cast>=minCast&&a.down===0&&a.pos===a.cast).sort((a,b)=>b.sup-a.sup||b.cast-a.cast).slice(0,8);
-  const hated=arr.filter(a=>a.cast>=minCast&&a.pos===0).sort((a,b)=>b.down-a.down).slice(0,6);
+  const hated=arr.filter(a=>a.cast>=minCast&&a.pos===0).sort((a,b)=>b.down-a.down||b.cast-a.cast);
   const ps=personStats(vs),pairs=agreement(vs);
   let unloved=unlovedArtists(arr),unlovedCut=20;
   if(unloved.length<6){const wide=unlovedArtists(arr,0.5);unloved=wide.slice(0,Math.max(6,unloved.length));unlovedCut=unloved.length?Math.min(50,Math.ceil(Math.max(...unloved.map(o=>o.rate))*100+0.001)):20}
@@ -523,7 +523,7 @@ function renderStats(){
   <div class="card"><h3>Top 10</h3>${songRows(byScore.slice(0,10),a=>pill(a)+` <b>${a.score}</b>`)}</div>
   <div class="card"><h3>Super liked, but 3+ downvotes</h3><div class="mut">Someone spent a super on it and at least three people downvoted it.</div><div class="scrolllist">${songRows(arr.filter(a=>a.sup>=1&&a.down>=3).sort((a,b)=>b.down-a.down||b.sup-a.sup),a=>pill(a)+`<div class="mut">⭐ from ${vs.filter(p=>p.v[a.s[0]]===2).map(p=>esc(p.name)).join(', ')}</div>`)}</div></div>
   <div class="card"><h3>Most divisive</h3><div class="mut">Plenty of love and plenty of hate.</div>${songRows(divisive,a=>pill(a))}</div>
-  <div class="card"><h3>Nobody wants these</h3><div class="mut">At least ${minCast} votes and no upvotes.</div>${songRows(hated,a=>pill(a))}</div>
+  <div class="card"><h3>Nobody wants these</h3><div class="mut">At least ${minCast} votes and no upvotes. ${hated.length} song${hated.length===1?'':'s'}.</div><div class="scrolllist">${songRows(hated,a=>pill(a))}</div></div>
   ${votersTable()}
   ${pickinessCard(vs)}
   ${pairs.length?`<div class="card"><h3>Taste twins and opposites</h3><div class="mut">How often two people vote the same way, on songs they both voted on (up and super count as the same).</div>
@@ -541,8 +541,7 @@ function renderStats(){
    <div class="tile"><span class="mut">Playlist 1 only</span><b>${avg(src[1])}</b><span class="mut">avg score</span></div>
    <div class="tile"><span class="mut">Playlist 2 only</span><b>${avg(src[2])}</b><span class="mut">avg score</span></div>
    ${src[4].length?`<div class="tile"><span class="mut">New batch</span><b>${avg(src[4])}</b><span class="mut">avg score</span></div>`:''}
-   <div class="tile"><span class="mut">In both</span><b>${avg(src[3])}</b><span class="mut">avg score (${both.length} songs)</span></div></div>
-   <div style="margin-top:10px"><b>The songs that made both lists</b></div>${songRows(both,a=>pill(a)+` <b>${a.score}</b>`)}</div>
+   <div class="tile"><span class="mut">In both</span><b>${avg(src[3])}</b><span class="mut">avg score (${both.length} songs)</span></div></div></div>
   <div class="card"><h3>How scores are spread</h3><div class="hist" style="margin-bottom:22px">${hist.map(([v,n])=>`<div style="height:${n/hmax*100}%" title="${n} songs scored ${v}"><span>${v}</span></div>`).join('')}</div><div class="mut">Number of songs at each score. Hover a bar for the count.</div></div>`;
 }
 
