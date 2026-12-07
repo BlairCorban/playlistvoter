@@ -272,6 +272,18 @@ async function login(w, name, pw) {
     assert.strictEqual((html.match(/Best bud:/g) || []).length, 3); assert.strictEqual((html.match(/Worst bud:/g) || []).length, 3); ok('every voter has a best bud and a worst bud');
   }
 
+  // skip stats
+  {
+    const w = d.defaultView, ids = SONGS.slice(0, 40).map((s) => s[0]);
+    const mk = (name, f) => { const v = {}; ids.forEach((id, i) => { v[id] = f(i); }); return { name, v }; };
+    const vs = [mk('A', (i) => (i < 3 ? 0 : 1)), mk('B', (i) => (i < 2 ? 0 : 1)), mk('C', () => 1)];
+    const dd = w.skipData(vs);
+    assert.strictEqual(dd.songs.filter((x) => x.by.length >= 2).length, 2); ok('songs skipped by 2+ people are counted');
+    assert.deepStrictEqual(Array.from(dd.people.map((x) => [x.name, x.skips])), [['A', 3], ['B', 2], ['C', 0]]); ok('skip totals per voter');
+    const html = w.skipCards(vs);
+    assert.ok(html.includes('Songs skipped more than once') && html.includes('Most skipped artists') && html.includes('skipped by A and B')); ok('skip cards render with who skipped');
+  }
+
   // near misses: songs held under the cut-off only by downvotes
   {
     const w = d.defaultView, id = SONGS[3][0], mk = (name, x) => ({ name, v: { [id]: x } });

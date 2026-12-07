@@ -475,6 +475,38 @@ function unlovedArtists(arr,lim){
   for(const a of arr){for(const nm of ARTS[a.s[0]]){const k=nm.toLowerCase();let o=au.get(k);if(!o){o={name:nm,count:0,pos:0,cast:0};au.set(k,o)}o.count++;o.pos+=a.pos;o.cast+=a.cast}}
   return [...au.values()].filter(o=>o.count>3&&o.cast>0&&o.pos/o.cast<lim).map(o=>({s:[null,o.name,''],...o,rate:o.pos/o.cast})).sort((x,y)=>x.rate-y.rate||y.count-x.count);
 }
+/* ---------- skips ---------- */
+function skipData(vs){
+  const songs=[],art=new Map();
+  for(const s of SONGS){
+    const by=vs.filter(p=>p.v[s[0]]===0).map(p=>p.name),cast=vs.filter(p=>p.v[s[0]]!==undefined&&p.v[s[0]]!==0).length;
+    if(!by.length)continue;
+    songs.push({s,by,cast});
+    for(const nm of ARTS[s[0]]){const k=nm.toLowerCase();let o=art.get(k);if(!o){o={name:nm,skips:0,songs:new Set(),by:new Map()};art.set(k,o)}o.skips+=by.length;o.songs.add(s[0]);for(const n of by)o.by.set(n,(o.by.get(n)||0)+1)}
+  }
+  /* skip rate per artist over every voter-song slot (skips plus real votes) */
+  const slots=new Map();
+  for(const s of SONGS)for(const nm of ARTS[s[0]]){const k=nm.toLowerCase();slots.set(k,(slots.get(k)||0)+vs.filter(p=>p.v[s[0]]!==undefined).length)}
+  const artists=[...art.entries()].map(([k,o])=>({name:o.name,skips:o.skips,songs:o.songs.size,rate:o.skips/(slots.get(k)||1),by:[...o.by.entries()].sort((a,b)=>b[1]-a[1])})).filter(o=>o.skips>=3);
+  artists.sort((a,b)=>b.skips-a.skips||b.rate-a.rate);
+  songs.sort((a,b)=>b.by.length-a.by.length||a.s[1].localeCompare(b.s[1]));
+  const people=vs.map(p=>{
+    const ids=ordCached(p.seed||p.name.toLowerCase()).filter(id=>id in p.v),th=Math.floor(ids.length/3),r=a=>a.length?a.filter(id=>p.v[id]===0).length/a.length:0;
+    return {name:p.name,skips:ids.filter(id=>p.v[id]===0).length,n:ids.length,first:th>=10?r(ids.slice(0,th)):null,last:th>=10?r(ids.slice(ids.length-th)):null};
+  }).sort((a,b)=>b.skips-a.skips);
+  return {songs,artists,people};
+}
+function skipCards(vs){
+  const d=skipData(vs),multi=d.songs.filter(x=>x.by.length>=2),total=d.people.reduce((a,b)=>a+b.skips,0);
+  if(!total)return `<div class="card"><h3>Skips</h3><div class="mut">Nobody has skipped anything yet.</div></div>`;
+  const pct=x=>Math.round(x*100)+'%';
+  const trendLine=x=>{if(x.first===null||x.last===null)return '';const dd=Math.round((x.last-x.first)*100);return dd>=5?` <span class="mut">skipped more as it went on (${pct(x.first)} to ${pct(x.last)})</span>`:dd<=-5?` <span class="mut">skipped less as it went on (${pct(x.first)} to ${pct(x.last)})</span>`:''};
+  const ppl=d.people.map(x=>`<div class="row"><div class="t"><b>${esc(x.name)}</b>${trendLine(x)}</div><div style="text-align:right"><b>${x.skips}</b> <span class="mut">skips · ${x.n?pct(x.skips/x.n):'0%'}</span></div></div>`).join('');
+  const sng=multi.length?multi.slice(0,10).map(x=>`<div class="row"><div class="t">${esc(x.s[1])}<div class="mut">skipped by ${joinNames(x.by)}${x.cast?` · ${x.cast} voted`:''}</div></div><div style="text-align:right"><b>${x.by.length}</b></div></div>`).join(''):'<div class="mut">No song was skipped by more than one person.</div>';
+  const art=d.artists.slice(0,10).map(o=>`<div class="row"><div class="t">${esc(o.name)}<div class="mut">mostly ${o.by.slice(0,3).map(([n,c])=>esc(n)+' ('+c+')').join(', ')} · ${o.songs} song${o.songs===1?'':'s'}</div></div><div style="text-align:right"><b>${o.skips}</b> <span class="mut">skips · ${pct(o.rate)}</span></div></div>`).join('')||'<div class="mut">No artist has 3+ skips yet.</div>';
+  return `<div class="card"><h3>Songs skipped more than once</h3><div class="mut">${multi.length} song${multi.length===1?'':'s'}${multi.length>10?', showing the top 10':''}. Names are who skipped it.</div>${sng}</div>
+  <div class="card"><h3>Most skipped artists</h3><div class="mut">Artists with 3+ skips in total. The rate is skips out of every vote and skip on their songs, and the names are who skipped them most.</div>${art}</div>`;
+}
 function budsCardStats(vs,pairs){
   if(pairs.length<1)return '';
   const av=artistVotes(vs);
@@ -525,6 +557,7 @@ function renderStats(){
   <div class="card"><h3>Most divisive</h3><div class="mut">Plenty of love and plenty of hate.</div>${songRows(divisive,a=>pill(a))}</div>
   <div class="card"><h3>Nobody wants these</h3><div class="mut">At least ${minCast} votes and no upvotes. ${hated.length} song${hated.length===1?'':'s'}.</div><div class="scrolllist">${songRows(hated,a=>pill(a))}</div></div>
   ${votersTable()}
+  ${skipCards(vs)}
   ${pickinessCard(vs)}
   ${pairs.length?`<div class="card"><h3>Taste twins and opposites</h3><div class="mut">How often two people vote the same way, on songs they both voted on (up and super count as the same).</div>
    <div style="margin-top:8px"><b>Most alike</b></div>${pairs.slice(0,3).map(x=>`<div class="row"><div class="t">${esc(x.a.name)} + ${esc(x.b.name)}</div><b>${Math.round(x.pct*100)}%</b><span class="mut">${x.n} songs</span></div>`).join('')}
