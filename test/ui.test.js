@@ -272,6 +272,14 @@ async function login(w, name, pw) {
     assert.strictEqual((html.match(/Best bud:/g) || []).length, 3); assert.strictEqual((html.match(/Worst bud:/g) || []).length, 3); ok('every voter has a best bud and a worst bud');
   }
 
+  // pickiness over time ignores the requested-song batches
+  {
+    const w = d.defaultView, old = SONGS.filter((s) => !s[4]).map((s) => s[0]), nw = SONGS.filter((s) => s[4]).map((s) => s[0]);
+    const v = {}; old.forEach((id) => { v[id] = 1; }); nw.forEach((id) => { v[id] = -1; });
+    const s = w.pickSeries({ name: 'Zed', v }, [{ name: 'Zed', v }]);
+    assert.strictEqual(s.n, old.length); assert.ok(s.chunks.every((c) => c.down === 0)); ok('pickiness over time skips requested-song batches');
+  }
+
   // skip stats
   {
     const w = d.defaultView, ids = SONGS.slice(0, 40).map((s) => s[0]);

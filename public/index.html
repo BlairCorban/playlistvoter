@@ -401,7 +401,7 @@ function pickSeries(p,vs){
   const others=(vs||[]).filter(o=>o!==p&&o.name!==p.name);
   const exp=id=>{let d=0,c=0;for(const o of others){const x=o.v[id];if(x===undefined||x===0)continue;c++;if(x===-1)d++}return c>=3?d/c:null};
   const items=[];
-  for(const id of ordCached(p.seed||p.name.toLowerCase()))if(id in p.v&&p.v[id]!==0)items.push({down:p.v[id]===-1?1:0,e:exp(id)});
+  for(const id of ordCached(p.seed||p.name.toLowerCase()))if(id in p.v&&p.v[id]!==0&&!(BYID.get(id)||[])[4])items.push({down:p.v[id]===-1?1:0,e:exp(id)});
   const total=items.length?items.reduce((a,b)=>a+b.down,0)/items.length:0;
   /* rate of a slice, minus what the others' votes predicted for those same songs, centred on the person's own average */
   const adj=c=>{
