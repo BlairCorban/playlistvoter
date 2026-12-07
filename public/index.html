@@ -654,7 +654,7 @@ function wrappedFor(vs,p,ps,pairs){
   const supers=Object.entries(p.v).filter(([id,c])=>c===2).map(([id])=>id);
   if(supers.length){
     const lines=supers.map(id=>{const o=others(vs,p,id);const note=o.cast>=2&&o.pos===0?'nobody else liked it':o.cast?`${o.pos} of ${o.cast} others liked it`:'nobody else voted on it';return songLine(id,note)});
-    cards.push({em:'⭐',title:'Your super upvotes',body:`<p>You spent ${supers.length} of your ${SUPER_LIMIT} on these.</p>${lines.slice(0,8).join('')}`});
+    cards.push({em:'⭐',title:'Your super upvotes',body:`<p>You spent ${supers.length} of your ${SUPER_LIMIT} on these.</p><div class="scrolllist">${lines.join('')}</div>`});
   }
   /* lone supporter */
   const lone=Object.entries(p.v).filter(([id,c])=>c>0).map(([id,c])=>({id,c,o:others(vs,p,id)})).filter(x=>x.o.cast>=3&&x.o.pos===0).sort((a,b)=>b.c-a.c||b.o.down-a.o.down);
