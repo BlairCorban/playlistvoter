@@ -521,7 +521,6 @@ function renderStats(){
    <div class="tile"><span class="mut">Songs with a vote</span><b>${arr.filter(a=>a.n).length}/${SONGS.length}</b></div>
    <div class="tile"><span class="mut">Avg progress</span><b>${Math.round(totalCast/vs.length/SONGS.length*100)}%</b></div></div></div>
   <div class="card"><h3>Top 10</h3>${songRows(byScore.slice(0,10),a=>pill(a)+` <b>${a.score}</b>`)}</div>
-  <div class="card"><h3>Everyone loves these</h3><div class="mut">At least ${minCast} votes, zero downvotes.</div>${songRows(unanimous,a=>pill(a))}</div>
   <div class="card"><h3>Super liked, but 3+ downvotes</h3><div class="mut">Someone spent a super on it and at least three people downvoted it.</div><div class="scrolllist">${songRows(arr.filter(a=>a.sup>=1&&a.down>=3).sort((a,b)=>b.down-a.down||b.sup-a.sup),a=>pill(a)+`<div class="mut">⭐ from ${vs.filter(p=>p.v[a.s[0]]===2).map(p=>esc(p.name)).join(', ')}</div>`)}</div></div>
   <div class="card"><h3>Most divisive</h3><div class="mut">Plenty of love and plenty of hate.</div>${songRows(divisive,a=>pill(a))}</div>
   <div class="card"><h3>Nobody wants these</h3><div class="mut">At least ${minCast} votes and no upvotes.</div>${songRows(hated,a=>pill(a))}</div>
@@ -534,6 +533,7 @@ function renderStats(){
    <div style="margin-top:8px"><b>Most loved</b> <span class="mut">(adjusted score, raw average in brackets)</span></div>${topA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')||'<div class="mut">Not enough data.</div>'}
    <div style="margin-top:8px"><b>Least loved</b></div>${botA.map(o=>`<div class="row"><div class="t">${esc(o.name)}</div><span class="mut">${o.songs} songs${o.sup?` · ⭐ ${o.sup}`:''} · (${o.raw.toFixed(2)})</span><b>${o.adj.toFixed(2)}</b></div>`).join('')}</div>
   ${(()=>{const nm=nearMisses(vs);return nm.length?`<div class="card"><h3>So close to ${thr}</h3><div class="mut">Missed the cut-off only because of downvotes (follows the cut-off on Results).</div><div class="scrolllist">${nm.map(m=>missLine(m,null)).join('')}</div></div>`:''})()}
+  ${groupAwards(vs,personStats(vs),pairs).map(c=>`<div class="card"><h3>${c.em} ${c.title}</h3>${c.body}</div>`).join('')}
   ${budsCardStats(vs,pairs)}
   ${teamsCardStats(vs)}
   <div class="card"><h3>Old favourites that didn't age well</h3><div class="mut">Artists with more than 3 songs in the playlist where ${unlovedCut<=20?'under 20%':'the lowest share'} of the votes were upvotes${unlovedCut>20?` (loosened so the list isn't empty, now up to ${unlovedCut}%)`:''} (up or super, skips ignored).</div>${songRows(unloved,o=>`<span class="pill pu">👍 ${Math.round(o.rate*100)}%</span> <span class="mut">${o.pos} of ${o.cast} votes · ${o.count} songs</span>`)}</div>
@@ -696,8 +696,6 @@ function wrappedFor(vs,p,ps,pairs){
     const av=artistVotes(vs);
     const buds=mine_.slice(0,4).map(x=>{const q=(x.a===p?x.b:x.a);const bd=budBreakdown(p.name,q.name,av);const tx=budText('You',q.name,bd);return tx?`<p><span class="mut">${Math.round(x.pct*100)}% alike.</span> ${tx}</p>`:''}).join('');
     if(buds)cards.push({em:'🫶',title:'You and your best buds',body:`${buds}<p class="mut">"Love" means at least ${Math.round(LOVE*100)}% of someone's votes on an artist were upvotes, "can't stand" means ${Math.round(HATE*100)}% or less, and it needs ${MINV}+ votes from each person on that artist.</p>`});
-    const tm=teamsHtml(vs,av,p.name,6);
-    if(tm.count)cards.push({em:'🏴',title:'Your artist teams',body:`${tm.lines}<p class="mut">Only artists with 4+ songs, where at least half the group has a clear stance.</p>`});
   }
   return cards;
 }
@@ -707,12 +705,10 @@ function groupAwards(vs,ps,pairs){
   const unan=arr.filter(a=>a.cast>=minCast&&a.down===0&&a.pos===a.cast).sort((a,b)=>b.sup-a.sup||b.cast-a.cast)[0];
   const fight=arr.filter(a=>a.pos>=2&&a.down>=2).sort((a,b)=>Math.min(b.pos,b.down)-Math.min(a.pos,a.down)||b.cast-a.cast)[0];
   const top=[...arr].sort((a,b)=>b.score-a.score||b.sup-a.sup)[0];
-  if(top)cards.push({em:'🏆',title:'Song of the playlist',body:songLine(top.s[0],`score ${top.score}`)});
   const allYes=arr.filter(a=>vs.length>=2&&a.pos===vs.length).sort((a,b)=>b.sup-a.sup||a.s[1].localeCompare(b.s[1]));
   const nearly=arr.filter(a=>a.cast>=minCast&&a.down===0&&a.pos<vs.length&&a.pos===a.cast).length;
   if(allYes.length)cards.push({em:'🤝',title:'Everyone said yes',body:`<p>${allYes.length} song${allYes.length===1?'':'s'} where every one of the ${vs.length} voters voted up or super.${nearly?` ${nearly} more had no downvotes but at least one skip.`:''}</p><div class="scrolllist">${allYes.map(a=>songLine(a.s[0],a.sup?`⭐ ${a.sup} super`:'')).join('')}</div>`});
   else if(unan)cards.push({em:'🤝',title:'Everyone agreed',body:`<p>Nobody got a yes from literally everyone, but this had no downvotes:</p>${songLine(unan.s[0],`${unan.pos} up, 0 down`)}`});
-  if(fight)cards.push({em:'🥊',title:'Biggest argument',body:songLine(fight.s[0],`${fight.pos} up, ${fight.down} down`)});
   const pick=[...ps].sort((a,b)=>b.downRate-a.downRate)[0],gen=[...ps].sort((a,b)=>b.posRate-a.posRate)[0],skipper=[...ps].sort((a,b)=>b.skips-a.skips)[0];
   cards.push({em:'🧐',title:'Pickiest voter',body:`<p><b>${esc(pick.name)}</b> downvoted ${Math.round(pick.downRate*100)}% of the songs they voted on.</p>`});
   cards.push({em:'💖',title:'Most generous voter',body:`<p><b>${esc(gen.name)}</b> was positive on ${Math.round(gen.posRate*100)}% of their votes.</p>`});
@@ -731,11 +727,6 @@ function groupAwards(vs,ps,pairs){
     if(up.d>=0.05)cards.push({em:'😮‍💨',title:'Got the most worn down',body:`<p><b>${esc(up.p.name)}</b> got pickier as the list went on (+${Math.round(up.d*100)} points of downvotes from start to finish).</p>`});
     if(dn.d<=-0.05)cards.push({em:'😌',title:'Mellowed out the most',body:`<p><b>${esc(dn.p.name)}</b> got more forgiving as they went (${Math.round(dn.d*100)} points of downvotes).</p>`});
   }
-  { const nm=nearMisses(vs);
-    if(nm.length)cards.push({em:'💔',title:`So close to ${thr}`,body:`<div class="scrolllist">${nm.map(m=>missLine(m,null)).join('')}</div><p class="mut">Songs that missed the cut-off (score ${thr}, change it on Results) but would have made it without downvotes. Only songs within 2 points.</p>`}); }
-  { const tm=teamsHtml(vs,artistVotes(vs),null,8);
-    if(tm.count||tm.extra)cards.push({em:'⚔️',title:'Artist teams',body:`${tm.lines}${tm.extra}`}); }
-  if(pairs.length){const t=pairs[0],o=pairs[pairs.length-1];cards.push({em:'💞',title:'Closest pair',body:`<p><b>${esc(t.a.name)}</b> and <b>${esc(t.b.name)}</b> voted the same way ${Math.round(t.pct*100)}% of the time.</p>`});cards.push({em:'⚡',title:'Furthest apart',body:`<p><b>${esc(o.a.name)}</b> and <b>${esc(o.b.name)}</b> agreed only ${Math.round(o.pct*100)}% of the time.</p>`})}
   return cards;
 }
 function renderWrapped(){
@@ -745,11 +736,10 @@ function renderWrapped(){
   const myName=testMode?me.name+' (test)':me.name;
   if(!wrapFor||!vs.some(v=>v.name===wrapFor))wrapFor=vs.some(v=>v.name===myName)?myName:vs[0].name;
   const p=vs.find(v=>v.name===wrapFor);
-  const cards=wrappedFor(vs,p,ps,pairs),group=groupAwards(vs,ps,pairs);
+  const cards=wrappedFor(vs,p,ps,pairs);
   const story=c=>`<div class="story"><div class="em">${c.em}</div><h2>${c.title}</h2>${c.body}</div>`;
   $('#app').innerHTML=`<div class="card"><div class="seg"><span class="mut">Wrapped for:</span><select id="wf">${vs.map(v=>`<option ${v.name===wrapFor?'selected':''}>${esc(v.name)}</option>`).join('')}</select></div></div>
   <h3 style="margin:6px 2px 10px">${esc(wrapFor)}'s breakdown</h3>${cards.map(story).join('')}
-  <h3 style="margin:18px 2px 10px">The group awards</h3>${group.map(story).join('')}
   <div class="card" style="margin-top:18px"><h3>Take your list with you</h3>
   <div class="mut" style="margin-bottom:10px">Copy ${esc(wrapFor)}'s upvoted songs as a list of titles and YouTube links, to paste into a note or build your own playlist.</div>
   <button class="btn" data-act="copyliked">Copy liked + super liked (${Object.values(p.v).filter(c=>c>0).length})</button> <button class="btn" data-act="copysuper">Copy super liked only (${Object.values(p.v).filter(c=>c===2).length})</button>
